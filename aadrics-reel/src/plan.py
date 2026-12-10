@@ -1,69 +1,53 @@
-"""Timeline plan for the Aadrics reel. Run: python3 plan.py  -> timeline.json"""
-import json, os
+"""Timeline plan (60 s edit built from the 8 scenes of the uploaded master video). Run: python3 plan.py -> timeline.json"""
+import json, os, re
 HERE=os.path.dirname(os.path.abspath(__file__))
-U="/root/.claude/uploads/3d7a8b3f-d624-508f-a7eb-59e7640202f4/"
-CLIPS={1:"0687b5c4-authenticated_video_19f616e27b72f0dea32056c6e01860f7082d1f856d49ea91739d61ba1fe0ce0d.mov",
-2:"0ef0d138-authenticated_video_94b69c047de7ebe79ec6b99ae5c3b8b1404664c24c278df63c13e7bbec202494.mov",
-3:"31ddc2cb-authenticated_video_e3d50f29146f1fcb6ac553f99f24d0ef20b4e05ebed15aad36c25d272daf2516.mov",
-4:"54a1f6c1-authenticated_video_70d3767b8139f204d08dd560ae73120555ed5f490431f589bc61bd4b38307821.mov",
-5:"982e5020-authenticated_video_9a318a50a263d925faf7690fc5bc5da0a25d0f5860a381c31234831a594c4332.mov",
-6:"ba1d0d50-authenticated_video_8eb13bffbf39add79b47dd0e85f32bfc7d38d0f05b862a65c49ebce1d068b159.mov",
-7:"daa776ba-authenticated_video_865a6f07b48cb95341266ea6a634f24cd73686a6c319307b9b0e4021c2813299.mov",
-8:"f81b828d-authenticated_video_434f4a0c6891db9535f16ec1507a1702592ad1f6c6c5ec25c5fdaa34d79207e5.mov"}
-DUR={1:9.98,2:7.59,3:9.98,4:8.4,5:9.98,6:9.98,7:7.5,8:9.98}
-SPEED=1.2; VO_SPEED=1.15; D=0.5
-VO1_WORDS=[("Discover",0,.56),("the",.6,.64),("natural",.8,1.2),("goodness",1.28,1.76),("of",1.84,1.92),("Aadrics",2.08,2.56),("Extra",2.64,2.96),("Virgin",3.04,3.36),("Coconut",3.44,3.84),("Oil,",3.92,4.56),("inspired",4.72,5.2),("by",5.28,5.36),("the",5.4,5.44),("purity",5.6,6.16),("and",6.24,6.4),("traditions",6.48,7.12),("of",7.2,7.28),("Kerala!",7.44,8.16)]
-VO1_LEN=8.08; VO1_DELAY=0.35
-# scene: id, clip, speech(start,end) in source secs, chunks (display text), icon spec
+MASTER="/root/.claude/uploads/3d7a8b3f-d624-508f-a7eb-59e7640202f4/86e85823-1796928393003917.mov"
+CUTS=[0,8.433,15.7,23.2,31.6,39.167,49.167,59.167,69.167]   # scene boundaries in the master (scene 9 = product-only clip, unused)
+VAD_END={1:8.1,2:15.63,3:23.2,4:30.6,5:38.75,6:48.67,7:57.77,8:68.07}
+D=0.45; TARGET=60.0; END_HOLD=0.9; PAD=0.55
 SCENES=[
- dict(id=1,clip=5,chunks=["Discover the natural goodness","of Aadrics Extra Virgin Coconut Oil,","inspired by the purity","and traditions of Kerala!"],icons=[]),
- dict(id=2,clip=3,sp=(0.7,8.6),chunks=["Naturally rich in medium-chain fatty acids,","Aadrics provides a source of quick energy","for your active lifestyle."],icons=[("energy","Quick Energy",0)]),
- dict(id=3,clip=7,sp=(0.3,7.5),chunks=["With naturally occurring lauric acid,","Aadrics offers fatty acids known","for their antimicrobial properties."],icons=[("shield","Natural Antimicrobial Support",0)]),
- dict(id=4,clip=4,sp=(0.4,7.4),chunks=["Give your skin natural moisture","and your hair nourishing care","with the goodness of Aadrics","Extra Virgin Coconut Oil."],icons=[("hair","Skin & Hair Care",0)]),
- dict(id=5,clip=2,sp=(0.6,7.05),chunks=["Bring back the traditional wellness ritual","of oil pulling with Aadrics,","as part of your everyday oral care routine."],icons=[("tooth","Oral Hygiene",0)]),
- dict(id=6,clip=8,sp=(1.6,9.55),a=0.4,chunks=["Add a little Aadrics to your meals.","Its natural fats help your body absorb","essential fat-soluble vitamins A, D, E and K."],icons=[("drop","Better Nutrient Absorption",0)]),
- dict(id=7,clip=1,sp=(0.45,8.65),chunks=["From everyday energy to skin, hair and nutrition,","discover the many uses","of one natural ingredient."],
+ dict(id=1,chunks=["Discover the natural goodness","of Aadrics Extra Virgin Coconut Oil,","inspired by the purity","and traditions of Kerala!"],icons=[("coconut","Pure & Natural",0)]),
+ dict(id=2,chunks=["Naturally rich in medium-chain fatty acids,","Aadrics provides a source of quick energy","for your active lifestyle."],icons=[("energy","Quick Energy",0)]),
+ dict(id=3,chunks=["With naturally occurring lauric acid,","Aadrics offers fatty acids known","for their antimicrobial properties."],icons=[("shield","Natural Antimicrobial Support",0)]),
+ dict(id=4,chunks=["Give your skin natural moisture","and your hair nourishing care","with the goodness of Aadrics","Extra Virgin Coconut Oil."],icons=[("hair","Skin & Hair Care",0)]),
+ dict(id=5,chunks=["Bring back the traditional wellness ritual","of oil pulling with Aadrics,","as part of your everyday oral care routine."],icons=[("tooth","Oral Hygiene",0)]),
+ dict(id=6,pre=1.3,chunks=["Add a little Aadrics to your meals.","Its natural fats help your body absorb","essential fat-soluble vitamins A, D, E and K."],icons=[("drop","Better Nutrient Absorption",0)]),
+ dict(id=7,chunks=["From everyday energy to skin, hair and nutrition,","discover the many uses","of one natural ingredient."],
       icons=[("energy","Energy Support","energy"),("hair","Skin & Hair Care","skin"),("drop","Better Nutrient Absorption","nutrition")]),
- dict(id=8,clip=6,sp=(0.55,8.95),chunks=["Aadrics Extra Virgin Coconut Oil.","Pure. Natural. Cold-Pressed.","Bring home the goodness of Kerala!"],icons=[]),
+ dict(id=8,chunks=["Aadrics Extra Virgin Coconut Oil.","Pure. Natural. Cold-Pressed.","Bring home the goodness of Kerala!"],icons=[]),
 ]
-import re
-def toks(s): return [w for w in re.sub(r"[-]"," ",re.sub(r"[.,!&]","",s)).lower().split()]
-align=json.load(open(os.path.join(HERE,"align.json")))
-def build():
-    T=0.0; out=[]
+def toks(s): return re.sub(r"[-]"," ",re.sub(r"[.,!&]","",s)).lower().split()
+align={int(k):v for k,v in json.load(open(os.path.join(HERE,"align_master.json"))).items()}
+def layout(sp):
+    out=[]; T=0.0
     for s in SCENES:
-        s=dict(s)
-        if s["id"]==1:
-            s["a"]=0.0; s["speed"]=1.0
-            L=VO1_DELAY+VO1_LEN/VO_SPEED+0.45; s["b"]=L
-            words=[(w,T+VO1_DELAY+a/VO_SPEED,T+VO1_DELAY+b/VO_SPEED) for w,a,b in VO1_WORDS]
-        else:
-            a=s.get("a",max(0.0,s["sp"][0]-0.4)); b=min(DUR[s["clip"]],s["sp"][1]+0.5)
-            s["a"]=a;s["b"]=b;s["speed"]=SPEED;L=(b-a)/SPEED
-            ws=align.get(str(s["id"]))
-            alltok=[t for c in s["chunks"] for t in toks(c)]
-            if ws and len(ws)==len(alltok):
-                words=[(t,T+(x-a)/SPEED,T+(y-a)/SPEED) for t,(w,x,y) in zip(alltok,ws)]
-            else: # proportional fallback over speech span
-                sp0,sp1=s["sp"]; wl=[len(t)+1.5 for t in alltok]; tot=sum(wl); c=sp0; words=[]
-                for t,l in zip(alltok,wl):
-                    d=(sp1-sp0)*l/tot; words.append((t,T+(c-a)/SPEED,T+(c+d-a)/SPEED)); c+=d
-        s["T"]=T; s["L"]=L; s["words"]=words
-        # chunk timing
-        k=0; ch=[]
-        for c in s["chunks"]:
-            n=len(toks(c)); ch.append(dict(text=c,t0=words[k][1],t1=words[k+n-1][2])); k+=n
-        assert k==len(words),(s["id"],k,len(words))
-        for i,c in enumerate(ch):
-            c["show0"]=max(T+0.15,c["t0"]-0.06)
-            c["show1"]=(ch[i+1]["t0"]-0.06-0.02) if i+1<len(ch) else c["t1"]+0.35
-        s["ch"]=ch
-        out.append(s); T+=L-D
-    end=dict(id=9,clip=5,a=7.6,b=10.0,speed=0.8,T=T,L=2.4/0.8)
-    total=T+end["L"]
-    return out,end,total
+        i=s["id"]; ws=align[i]; sp0=ws[0][1]; sp1=min(ws[-1][2],VAD_END[i]); lo,hi=CUTS[i-1]+0.04,CUTS[i]-0.04
+        a=max(lo,sp0-(s["pre"] if "pre" in s else PAD*sp)); hh=max(0.0,PAD-(sp0-a)/sp) if "pre" not in s else 0.0
+        b=min(hi,sp1+PAD*sp); ht=max(0.0,PAD-(b-sp1)/sp)
+        L=hh+(b-a)/sp+ht
+        out.append(dict(s,a=a,b=b,speed=sp,hold_head=hh,hold_tail=ht,L=L,T=T,sp0=sp0,sp1=sp1)); T+=L-D
+    total=T+D
+    return out,total
+lo_,hi_=1.0,1.4
+for _ in range(50):
+    mid=(lo_+hi_)/2; _,tot=layout(mid)
+    if tot>TARGET-END_HOLD: lo_=mid
+    else: hi_=mid
+sp=(lo_+hi_)/2; scenes,tot=layout(sp)
+last=scenes[-1]; last["hold_tail"]+=TARGET-tot; last["L"]+=TARGET-tot
+for s in scenes:
+    ws=align[s["id"]]; alltok=[t for c in s["chunks"] for t in toks(c)]; assert len(ws)==len(alltok),(s["id"])
+    def tl(x): return s["T"]+s["hold_head"]+(min(max(x,s["a"]),s["b"])-s["a"])/sp
+    words=[(t,tl(x),tl(min(y,s["sp1"]))) for t,(w,x,y) in zip(alltok,ws)]
+    s["words"]=words; k=0; ch=[]
+    for c in s["chunks"]:
+        n=len(toks(c)); ch.append(dict(text=c,t0=words[k][1],t1=words[k+n-1][2])); k+=n
+    for i,c in enumerate(ch):
+        c["show0"]=max(s["T"]+0.2,c["t0"]-0.06); c["show1"]=(ch[i+1]["t0"]-0.08) if i+1<len(ch) else c["t1"]+0.35
+    s["ch"]=ch
+total=scenes[-1]["T"]+scenes[-1]["L"]
+end=dict(T=scenes[-1]["words"][-1][2]+0.12)
 if __name__=="__main__":
-    sc,end,total=build()
-    json.dump(dict(scenes=sc,end=end,total=total),open(os.path.join(HERE,"timeline.json"),"w"),indent=1)
-    for s in sc: print(s["id"],round(s["T"],2),round(s["L"],2),[round(c["show0"],2) for c in s["ch"]])
-    print("end",round(end["T"],2),"total",round(total,2))
+    json.dump(dict(scenes=scenes,end=end,total=total,D=D,speed=sp),open(os.path.join(HERE,"timeline.json"),"w"),indent=1)
+    print("speed",round(sp,3),"total",round(total,3))
+    for s in scenes: print(s["id"],"T",round(s["T"],2),"L",round(s["L"],2),"hh",round(s["hold_head"],2),"ht",round(s["hold_tail"],2),"speech",round(s["words"][0][1],2),"-",round(s["words"][-1][2],2),"src",round(s["a"],2),round(s["b"],2))

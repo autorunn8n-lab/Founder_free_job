@@ -2,15 +2,15 @@
 import json, os, sys, subprocess, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-from plan import CLIPS,U,HERE
+from plan import MASTER,HERE
 TL=json.load(open(os.path.join(HERE,"timeline.json")))
 WORK=os.environ.get("WORK","/tmp/claude-0/s/713296511290/scratchpad/build")
 AS=os.path.join(HERE,"..","assets"); os.makedirs(AS,exist_ok=True)
 W,H,VH,FPS=1080,1920,1695,30
 FB="/usr/share/fonts/opentype/inter/Inter-Bold.otf"; FS="/usr/share/fonts/opentype/inter/Inter-SemiBold.otf"
-GOLD=(255,213,74,255); GREEN_D=(10,84,28,255)
+GOLD=(126,224,76,255); GREEN_D=(10,84,28,255)
 total=TL["total"]; maxsec=float(sys.argv[1]) if len(sys.argv)>1 else total
-out_mp4=sys.argv[2] if len(sys.argv)>2 else os.path.join(HERE,"..","Aadrics_Coco_Heaven_Reel.mp4")
+out_mp4=sys.argv[2] if len(sys.argv)>2 else os.path.join(HERE,"..","Aadrics_Coco_Heaven_Reel_60s.mp4")
 # ---------------- assets
 lg=Image.open("/root/.claude/uploads/3d7a8b3f-d624-508f-a7eb-59e7640202f4/5a6319cc-image.png").convert("RGBA")
 lg=lg.crop(lg.getchannel("A").point(lambda v:255 if v>8 else 0).getbbox())
@@ -28,6 +28,20 @@ for n,b in boxes.items():
     inset=int(S*2.6); mk=Image.new("L",big.size,0); ImageDraw.Draw(mk).ellipse((inset,inset,big.width-1-inset,big.height-1-inset),fill=255)
     big=big.convert("RGBA"); big.putalpha(mk.filter(ImageFilter.GaussianBlur(1.5))); big=big.crop(big.getbbox())
     big.save(f"{AS}/icon_{n}.png"); ICON[n]=big
+def make_coconut():
+    S=8; N_=116*S; im=Image.new("RGBA",(N_,N_),(0,0,0,0)); g=np.zeros((N_,N_,4),np.uint8)
+    yy,xx=np.mgrid[0:N_,0:N_]; rr=np.sqrt((xx-N_*0.42)**2+(yy-N_*0.35)**2)/(N_*0.75); k=np.clip(rr,0,1)
+    g[...,0]=(120-70*k).astype(np.uint8); g[...,1]=(185-100*k).astype(np.uint8); g[...,2]=(20+0*k).astype(np.uint8); g[...,3]=255
+    disc=Image.fromarray(g,"RGBA"); m=Image.new("L",(N_,N_),0); ImageDraw.Draw(m).ellipse((S*2,S*2,N_-S*2,N_-S*2),fill=255); disc.putalpha(m.filter(ImageFilter.GaussianBlur(1.5)))
+    d=ImageDraw.Draw(disc); c=N_/2; r=N_*0.20; wcol=(255,255,255,255); lw=int(S*3.4)
+    d.ellipse((c-r,c-r+S*7,c+r,c+r+S*7),outline=wcol,width=lw)
+    for dx,dy in ((-0.06,0.0),(0.06,0.0),(0.0,0.085)): d.ellipse((c+dx*N_-S*2.2,c+S*7+dy*N_-S*2.2-S*3,c+dx*N_+S*2.2,c+S*7+dy*N_+S*2.2-S*3),fill=wcol)
+    # leaves
+    for ang,ln in ((-62,0.30),(-18,0.34),(28,0.28)):
+        import math as _m; t=_m.radians(ang); bx,by=c,c+S*7-r; ex,ey=bx+_m.sin(t)*N_*ln,by-_m.cos(t)*N_*ln; nx,ny=_m.cos(t)*S*5,_m.sin(t)*S*5
+        d.polygon([(bx,by),((bx+ex)/2+nx,(by+ey)/2+ny),(ex,ey),((bx+ex)/2-nx,(by+ey)/2-ny)],fill=wcol)
+    return disc.crop(disc.getbbox())
+ICON["coconut"]=make_coconut(); ICON["coconut"].save(f"{AS}/icon_coconut.png")
 def font(p,s): return ImageFont.truetype(p,s)
 # static layer
 st=np.zeros((H,W,4),np.uint8)
@@ -99,18 +113,18 @@ def wordtime(s,key):
 ITEMS=[]  # (t0,t1,img,cx,y)
 for s in TL["scenes"]:
     for k,(key,label,trig) in enumerate(s["icons"]):
-        t0=s["T"]+0.75 if trig==0 else wordtime(s,trig)-0.1
-        ITEMS.append((t0,s["T"]+s["L"]-0.7,item_img(key,label),W-42-145,200+k*205))
+        t0=s["T"]+s["hold_head"]+0.3 if trig==0 else wordtime(s,trig)-0.1
+        ITEMS.append((t0,s["T"]+s["L"]-TL["D"]-0.3,item_img(key,label),W-42-145,200+k*205))
 # ---------------- effects
 TRANS=[]  # (center,kind)
-kinds=["sweep","none","none","ripple","ripple","none","sweep","sweep"]
-allsc=TL["scenes"]+[TL["end"]]
-for i in range(8): TRANS.append((allsc[i+1]["T"]+0.25,kinds[i]))
+kinds=["none","sweep_green","none","ripple","none","sweep_warm","none"]
+allsc=TL["scenes"]
+for i in range(7): TRANS.append((allsc[i+1]["T"]+TL["D"]/2,kinds[i]))
 GX,GY=np.meshgrid(np.arange(W,dtype=np.float32),np.arange(H,dtype=np.float32))
 U_=(GX*0.55+GY*0.45)/(W*0.55+H*0.45)
-def sweep_layer(p):
+def sweep_layer(p,col=(190,245,120)):
     c=-0.25+1.5*p; al=np.exp(-((U_-c)/0.11)**2)*0.5*math.sin(math.pi*min(max(p,0),1))
-    arr=np.zeros((H,W,4),np.uint8); arr[...,0]=190;arr[...,1]=245;arr[...,2]=120;arr[...,3]=(al*255).astype(np.uint8)
+    arr=np.zeros((H,W,4),np.uint8); arr[...,0],arr[...,1],arr[...,2]=col;arr[...,3]=(al*255).astype(np.uint8)
     return Image.fromarray(arr,"RGBA")
 def ripple_layer(p):
     lay=Image.new("RGBA",(W,H),(0,0,0,0)); d=ImageDraw.Draw(lay)
@@ -131,8 +145,8 @@ def frames():
             return fr
         for (c,k) in TRANS:
             if k=="none": continue
-            dur=0.8 if k=="sweep" else 0.9; p=(t-(c-dur/2))/dur
-            if 0<=p<=1: base().alpha_composite(sweep_layer(p) if k=="sweep" else ripple_layer(p))
+            dur=0.9 if k.startswith("sweep") else 0.9; p=(t-(c-dur/2))/dur
+            if 0<=p<=1: base().alpha_composite(sweep_layer(p,(120,240,70)) if k=="sweep_green" else sweep_layer(p,(255,236,175)) if k=="sweep_warm" else ripple_layer(p))
         for (t0,t1,im,cx,y) in ITEMS:
             if t0-0.01<=t<=t1+0.3:
                 p=min(max((t-t0)/0.45,0),1); op=p*min(max((t1+0.3-t)/0.3,0),1)
@@ -149,26 +163,24 @@ def frames():
         yield (fr.tobytes() if fr is not None else static_bytes)
 # ---------------- ffmpeg
 inputs=[]; flt=[]
-vi=0; seq=[]
-for s in TL["scenes"]+[TL["end"]]:
-    i=len(inputs)//2; inputs+=["-i",U+CLIPS[s["clip"]]]
-    Z=0.04; zin=f"(t/{s['L']:.3f})"
-    if s["id"]==7: zexpr=f"(1-{zin})"
-    elif s["id"]==9: Z=0.05; zexpr=zin
-    else: zexpr=zin
-    flt.append(f"[{i}:v]trim=start={s['a']:.3f}:end={s['b']:.3f},setpts=(PTS-STARTPTS)/{s['speed']},fps=30,scale=1080:1695:force_original_aspect_ratio=increase,crop=1080:1695,"
+for k,s in enumerate(TL["scenes"]):
+    inputs+=["-ss",f"{s['a']:.3f}","-t",f"{s['b']-s['a']:.3f}","-i",MASTER]
+    zin=f"(t/{s['L']:.3f})"; Z=0.04; zexpr=f"(1-{zin})" if s["id"]==7 else zin
+    pads=""
+    if s["hold_head"]>0.001 or s["hold_tail"]>0.001: pads=f"tpad=start_mode=clone:start_duration={s['hold_head']:.3f}:stop_mode=clone:stop_duration={s['hold_tail']:.3f},"
+    flt.append(f"[{k}:v]setpts=(PTS-STARTPTS)/{s['speed']:.4f},fps=30,crop=1080:1630:0:56,scale=-2:1695,crop=1080:1695,{pads}"
                f"scale=w='trunc(1080*(1+{Z}*{zexpr})/2)*2':h=-2:eval=frame:flags=bicubic,crop=1080:1695,eq=saturation=1.08:contrast=1.04:gamma_r=1.02:gamma_b=0.97,setsar=1,format=yuv420p[v{s['id']}]")
-trans=["fade","smoothleft","circleopen","distance","circleclose","dissolve","zoomin","fade"]
+trans=["fade","fade","fadeslow","distance","smoothleft","fade","fade"]
 prev="v1"
-for k in range(8):
+for k in range(7):
     nxt=f"v{k+2}"; off=allsc[k+1]["T"]; outl=f"x{k+1}"
-    flt.append(f"[{prev}][{nxt}]xfade=transition={trans[k]}:duration=0.5:offset={off:.3f}[{outl}]"); prev=outl
+    flt.append(f"[{prev}][{nxt}]xfade=transition={trans[k]}:duration={TL['D']}:offset={off:.3f}[{outl}]"); prev=outl
 flt.append(f"[{prev}]pad=1080:1920:0:0:color=0x083c18[base]")
-flt.append(f"[9:v]format=rgba[ovl]")
+flt.append(f"[8:v]format=rgba[ovl]")
 flt.append(f"[base][ovl]overlay=0:0:format=auto:shortest=1,fade=t=in:st=0:d=0.5,fade=t=out:st={total-0.5:.2f}:d=0.5[vout]")
 dur=min(maxsec,total)
 cmd=["ffmpeg","-y","-hide_banner","-loglevel","error"]+inputs+["-f","rawvideo","-pix_fmt","rgba","-s",f"{W}x{H}","-r",str(FPS),"-i","-","-i",f"{WORK}/mix.wav",
-  "-filter_complex",";".join(flt),"-map","[vout]","-map","10:a","-t",f"{dur:.2f}","-c:v","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p","-r","30",
+  "-filter_complex",";".join(flt),"-map","[vout]","-map","9:a","-t",f"{dur:.2f}","-c:v","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p","-r","30",
   "-af",f"loudnorm=I=-15:TP=-1.5:LRA=9,afade=t=out:st={total-1.2:.2f}:d=1.2","-c:a","aac","-b:a","192k","-ar","44100","-movflags","+faststart",out_mp4]
 p=subprocess.Popen(cmd,stdin=subprocess.PIPE)
 try:

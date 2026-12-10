@@ -1,6 +1,6 @@
 """Builds mix.wav (stereo 44.1k): processed presenter dialogue + synthesized music + SFX, ducked."""
 import json, os, subprocess, wave, numpy as np
-from plan import CLIPS,U,HERE,VO_SPEED
+from plan import MASTER,HERE
 SR=44100
 TL=json.load(open(os.path.join(HERE,"timeline.json")))
 TOTAL=TL["total"]; N=int((TOTAL+1.5)*SR)
@@ -15,18 +15,12 @@ def put(buf,x,t,g=1.0):
     if i<0: x=x[-i:]; i=0
     if i>=len(buf): return
     j=min(len(buf),i+len(x)); buf[i:j]+=g*x[:j-i]
-# ---------- dialogue
-dial=np.zeros(N,np.float32); vo_present=False
+# ---------- dialogue (original presenter audio from the master, same voice in every scene)
+dial=np.zeros(N,np.float32); vo_present=True
 for s in TL["scenes"]:
-    out=f"{WORK}/d{s['id']}.wav"
-    if s["id"]==1:
-        vo=os.path.join(HERE,"vo1.mp3")
-        if not os.path.exists(vo): print("NOTE: vo1.mp3 missing -> Scene 1 has no voice-over"); continue
-        sh(f'ffmpeg -y -i "{vo}" -ac 1 -ar {SR} -af "atempo={VO_SPEED},loudnorm=I=-16:TP=-1.5:LRA=8,afade=t=in:d=0.03" {out}')
-        x=load(out); put(dial,x,s["T"]+0.35); vo_present=True; continue
-    a,b,sp=s["a"],s["b"],s["speed"]; L=s["L"]
-    sh(f'ffmpeg -y -ss {a} -t {b-a} -i "{U+CLIPS[s["clip"]]}" -vn -ac 1 -ar {SR} -af "highpass=f=85,afftdn=nr=12:nf=-38,atempo={sp},loudnorm=I=-16:TP=-1.5:LRA=8,afade=t=in:d=0.04,afade=t=out:st={L-0.2:.2f}:d=0.2" {out}')
-    put(dial,load(out),s["T"])
+    out=f"{WORK}/d{s['id']}.wav"; sp=s["speed"]; Ls=(s["b"]-s["a"])/sp
+    sh(f'ffmpeg -y -ss {s["a"]:.3f} -t {s["b"]-s["a"]:.3f} -i "{MASTER}" -vn -ac 1 -ar {SR} -af "highpass=f=85,afftdn=nr=12:nf=-38,atempo={sp:.4f},loudnorm=I=-16:TP=-1.5:LRA=8,afade=t=in:d=0.04,afade=t=out:st={Ls-0.2:.2f}:d=0.2" {out}')
+    put(dial,load(out),s["T"]+s["hold_head"])
 # ---------- helpers
 def env(t,a,d,r): # simple attack/decay envelope, array in seconds
     return np.minimum(t/a,1)*np.exp(-np.maximum(t-a,0)/d)*np.minimum(np.maximum((r-t)/0.02,0),1)
@@ -105,13 +99,10 @@ for tt,f in ((0.9,3400),(1.25,3900),(3.1,3100)): put(music,chirp(f),tt)
 Tend=TL["end"]["T"]
 sfx=np.zeros(N,np.float32)
 for s in TL["scenes"][:-1]:  # whoosh centred on each transition
-    nxt=s["T"]+s["L"]-0.5; put(sfx,whoosh(),nxt-0.15)
-put(sfx,whoosh(1.1,.34),Tend-0.5-0.15)
+    nxt=s["T"]+s["L"]-TL["D"]; put(sfx,whoosh(),nxt-0.15)
 s2=TL["scenes"][1]; put(sfx,zap(),s2["T"]+0.02)
 s6=TL["scenes"][5]; put(sfx,pour(1.0),s6["T"]+0.0)
 # final musical lift: riser + chime arpeggio at end card
-n=int(2.2*SR);t=np.arange(n)/SR; ris=lp_var(noise(2.2),200+3500*(t/2.2)**2)*(t/2.2)**2*.35
-put(sfx,(ris/np.abs(ris).max()*.18).astype(np.float32),Tend-1.6)
 for k,m in enumerate((74,78,81,86,90)): put(sfx,chime(m,2.8,.16),Tend+0.0+k*0.16)
 swell=padnote(62,TOTAL-Tend+1.4,.16)+padnote(66,TOTAL-Tend+1.4,.12)+padnote(69,TOTAL-Tend+1.4,.12)+padnote(74,TOTAL-Tend+1.4,.1)
 put(music,swell,Tend-0.2)
@@ -123,7 +114,7 @@ def reverb(x,wet=.22,rt=0.45):
 music=reverb(music,.3); sfx=reverb(sfx,.15)
 # music fade in / out; global gentle highpass via simple diff leak
 tt=np.arange(N)/SR
-music*=np.minimum(tt/1.2,1)*np.clip((TOTAL+0.6-tt)/2.6,0,1)
+music*=np.minimum(tt/1.2,1)*np.clip((TOTAL-tt)/2.4,0,1)
 # ---------- ducking keyed on dialogue
 w=int(0.05*SR); rms=np.sqrt(np.convolve(dial**2,np.ones(w)/w,'same')); gate=(rms>0.012).astype(np.float32)
 a_=1-np.exp(-1/(0.04*SR)); r_=1-np.exp(-1/(0.45*SR)); e=np.zeros(N,np.float32); s_=0.0

@@ -1,13 +1,9 @@
-# Aadrics Coco Heaven – 9:16 Reel build
+# Aadrics Coco Heaven – 60 s 9:16 Reel
 
-- `Aadrics_Coco_Heaven_Reel.mp4` – final edit (1080×1920, 30 fps, H.264 + AAC)
-- `src/plan.py` timeline · `src/audio.py` dialogue/music/SFX mix · `src/video.py` render (overlays, transitions)
-- `assets/` – transparent logo + the 5 icons captured from the storyboard
+- `Aadrics_Coco_Heaven_Reel_60s.mp4` – current edit (1080×1920, 30 fps, H.264 + AAC, exactly 60.0 s)
+- `Aadrics_Coco_Heaven_Reel.mp4` – earlier 56 s version (superseded)
+- `src/` – build scripts: `align_master.py` (word alignment) → `plan.py` (timeline) → `audio.py` (mix) → `video.py` (render)
+- `assets/` – transparent logo + icons (captured from the storyboard; Scene 1 coconut icon drawn in the same style)
 
-## Adding the Scene 1 voice-over
-The Scene 1 line was generated in ElevenLabs (flow iHPZ6f94zLtx9J9MYs4j, voice "RS Educational", 8.08 s) but could not be downloaded
-from the sandbox. Download that MP3, save it as `src/vo1.mp3`, then run (from `src/`):
-
-    python3 plan.py && python3 audio.py && python3 video.py
-
-Subtitles for Scene 1 are already timed to that exact take.
+Source: the 79 s master video (scenes 1–8 in order). Its last 10 s, a product-only clip, is deliberately not used.
+Rebuild (from `src/`): `python3 align_master.py <master_audio_16k.wav> && python3 plan.py && python3 audio.py && python3 video.py`
