@@ -34,7 +34,6 @@ for _ in range(50):
     if tot>TARGET-END_HOLD: lo_=mid
     else: hi_=mid
 sp=(lo_+hi_)/2; scenes,tot=layout(sp)
-last=scenes[-1]; last["hold_tail"]+=TARGET-tot; last["L"]+=TARGET-tot
 for s in scenes:
     ws=align[s["id"]]; alltok=[t for c in s["chunks"] for t in toks(c)]; assert len(ws)==len(alltok),(s["id"])
     def tl(x): return s["T"]+s["hold_head"]+(min(max(x,s["a"]),s["b"])-s["a"])/sp
@@ -45,9 +44,12 @@ for s in scenes:
     for i,c in enumerate(ch):
         c["show0"]=max(s["T"]+0.2,c["t0"]-0.06); c["show1"]=(ch[i+1]["t0"]-0.08) if i+1<len(ch) else c["t1"]+0.35
     s["ch"]=ch
-total=scenes[-1]["T"]+scenes[-1]["L"]
+ENDFILE="/root/.claude/uploads/3d7a8b3f-d624-508f-a7eb-59e7640202f4/6eb5797f-authenticated_video_9a318a50a263d925faf7690fc5bc5da0a25d0f5860a381c31234831a594c4332.mov"
+ENDLEN=8.0
+ending=dict(id=9,a=0.0,b=ENDLEN,speed=1.0,T=scenes[-1]["T"]+scenes[-1]["L"]-D,L=ENDLEN)
+total=ending["T"]+ending["L"]
 end=dict(T=scenes[-1]["words"][-1][2]+0.12)
 if __name__=="__main__":
-    json.dump(dict(scenes=scenes,end=end,total=total,D=D,speed=sp),open(os.path.join(HERE,"timeline.json"),"w"),indent=1)
+    json.dump(dict(scenes=scenes,ending=ending,end=end,total=total,D=D,speed=sp),open(os.path.join(HERE,"timeline.json"),"w"),indent=1)
     print("speed",round(sp,3),"total",round(total,3))
     for s in scenes: print(s["id"],"T",round(s["T"],2),"L",round(s["L"],2),"hh",round(s["hold_head"],2),"ht",round(s["hold_tail"],2),"speech",round(s["words"][0][1],2),"-",round(s["words"][-1][2],2),"src",round(s["a"],2),round(s["b"],2))

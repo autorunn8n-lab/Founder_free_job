@@ -2,7 +2,7 @@
 import json, os, sys, subprocess, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-from plan import MASTER,HERE
+from plan import MASTER,ENDFILE,HERE
 TL=json.load(open(os.path.join(HERE,"timeline.json")))
 WORK=os.environ.get("WORK","/tmp/claude-0/s/713296511290/scratchpad/build")
 AS=os.path.join(HERE,"..","assets"); os.makedirs(AS,exist_ok=True)
@@ -117,9 +117,9 @@ for s in TL["scenes"]:
         ITEMS.append((t0,s["T"]+s["L"]-TL["D"]-0.3,item_img(key,label),W-42-145,200+k*205))
 # ---------------- effects
 TRANS=[]  # (center,kind)
-kinds=["none","sweep_green","none","ripple","none","sweep_warm","none"]
-allsc=TL["scenes"]
-for i in range(7): TRANS.append((allsc[i+1]["T"]+TL["D"]/2,kinds[i]))
+kinds=["none","sweep_green","none","ripple","none","sweep_warm","none","sweep_warm"]
+allsc=TL["scenes"]+[TL["ending"]]
+for i in range(8): TRANS.append((allsc[i+1]["T"]+TL["D"]/2,kinds[i]))
 GX,GY=np.meshgrid(np.arange(W,dtype=np.float32),np.arange(H,dtype=np.float32))
 U_=(GX*0.55+GY*0.45)/(W*0.55+H*0.45)
 def sweep_layer(p,col=(190,245,120)):
@@ -170,18 +170,21 @@ for k,s in enumerate(TL["scenes"]):
     if s["hold_head"]>0.001 or s["hold_tail"]>0.001: pads=f"tpad=start_mode=clone:start_duration={s['hold_head']:.3f}:stop_mode=clone:stop_duration={s['hold_tail']:.3f},"
     flt.append(f"[{k}:v]setpts=(PTS-STARTPTS)/{s['speed']:.4f},fps=30,crop=1080:1630:0:56,scale=-2:1695,crop=1080:1695,{pads}"
                f"scale=w='trunc(1080*(1+{Z}*{zexpr})/2)*2':h=-2:eval=frame:flags=bicubic,crop=1080:1695,eq=saturation=1.08:contrast=1.04:gamma_r=1.02:gamma_b=0.97,setsar=1,format=yuv420p[v{s['id']}]")
-trans=["fade","fade","fadeslow","distance","smoothleft","fade","fade"]
+inputs+=["-ss","0","-t",f"{TL['ending']['L']:.3f}","-i",ENDFILE]
+e=TL["ending"]
+flt.append(f"[8:v]setpts=PTS-STARTPTS,fps=30,scale=1080:1695:force_original_aspect_ratio=increase,crop=1080:1695,scale=w='trunc(1080*(1+0.05*(t/{e['L']:.3f}))/2)*2':h=-2:eval=frame:flags=bicubic,crop=1080:1695,eq=saturation=1.06:contrast=1.03,setsar=1,format=yuv420p[v9]")
+trans=["fade","fade","fadeslow","distance","smoothleft","fade","fade","fade"]
 prev="v1"
-for k in range(7):
+for k in range(8):
     nxt=f"v{k+2}"; off=allsc[k+1]["T"]; outl=f"x{k+1}"
     flt.append(f"[{prev}][{nxt}]xfade=transition={trans[k]}:duration={TL['D']}:offset={off:.3f}[{outl}]"); prev=outl
 flt.append(f"[{prev}]pad=1080:1920:0:0:color=0x083c18[base]")
-flt.append(f"[8:v]format=rgba[ovl]")
+flt.append(f"[9:v]format=rgba[ovl]")
 flt.append(f"[base][ovl]overlay=0:0:format=auto:shortest=1,fade=t=in:st=0:d=0.5,fade=t=out:st={total-0.5:.2f}:d=0.5[vout]")
 dur=min(maxsec,total)
 cmd=["ffmpeg","-y","-hide_banner","-loglevel","error"]+inputs+["-f","rawvideo","-pix_fmt","rgba","-s",f"{W}x{H}","-r",str(FPS),"-i","-","-i",f"{WORK}/mix.wav",
-  "-filter_complex",";".join(flt),"-map","[vout]","-map","9:a","-t",f"{dur:.2f}","-c:v","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p","-r","30",
-  "-af",f"loudnorm=I=-15:TP=-1.5:LRA=9,afade=t=out:st={total-1.2:.2f}:d=1.2","-c:a","aac","-b:a","192k","-ar","44100","-movflags","+faststart",out_mp4]
+  "-filter_complex",";".join(flt),"-map","[vout]","-map","10:a","-t",f"{dur:.2f}","-c:v","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p","-r","30",
+  "-af",f"loudnorm=I=-15:TP=-1.5:LRA=9,afade=t=out:st={total-3.0:.2f}:d=3.0","-c:a","aac","-b:a","192k","-ar","44100","-movflags","+faststart",out_mp4]
 p=subprocess.Popen(cmd,stdin=subprocess.PIPE)
 try:
     for i,b in enumerate(frames()):

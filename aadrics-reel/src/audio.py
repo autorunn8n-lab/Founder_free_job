@@ -75,7 +75,7 @@ CH=[([50,57,62,66],[62,66,69,74,78]),([45,57,61,64],[61,64,69,73,76]),([47,59,62
 music=np.zeros(N,np.float32); nb=int((TOTAL+1.5)/bar)+1
 for b in range(nb):
     t0=b*bar; ch=CH[b%4]; last=(t0+bar>TL["end"]["T"])
-    ch=CH[0] if t0>=TL["end"]["T"]-0.2 else ch
+    
     for m in ch[0][1:]: put(music,padnote(m,bar+0.8,.10),t0)
     for k,r in enumerate((ch[0][0],ch[0][0]+7)): put(music,tanpura(r+0),t0+k*2*beat,.9)
     # kalimba arpeggio, eighth notes
@@ -100,12 +100,10 @@ Tend=TL["end"]["T"]
 sfx=np.zeros(N,np.float32)
 for s in TL["scenes"][:-1]:  # whoosh centred on each transition
     nxt=s["T"]+s["L"]-TL["D"]; put(sfx,whoosh(),nxt-0.15)
+put(sfx,whoosh(1.0,.28),TL['ending']['T']-0.15)
 s2=TL["scenes"][1]; put(sfx,zap(),s2["T"]+0.02)
 s6=TL["scenes"][5]; put(sfx,pour(1.0),s6["T"]+0.0)
 # final musical lift: riser + chime arpeggio at end card
-for k,m in enumerate((74,78,81,86,90)): put(sfx,chime(m,2.8,.16),Tend+0.0+k*0.16)
-swell=padnote(62,TOTAL-Tend+1.4,.16)+padnote(66,TOTAL-Tend+1.4,.12)+padnote(69,TOTAL-Tend+1.4,.12)+padnote(74,TOTAL-Tend+1.4,.1)
-put(music,swell,Tend-0.2)
 # reverb (decaying noise IR) on music+sfx
 def reverb(x,wet=.22,rt=0.45):
     ir=noise(1.3)*np.exp(-np.arange(int(1.3*SR))/SR/rt); ir[:int(.02*SR)]*=np.linspace(0,1,int(.02*SR))
@@ -114,7 +112,7 @@ def reverb(x,wet=.22,rt=0.45):
 music=reverb(music,.3); sfx=reverb(sfx,.15)
 # music fade in / out; global gentle highpass via simple diff leak
 tt=np.arange(N)/SR
-music*=np.minimum(tt/1.2,1)*np.clip((TOTAL-tt)/2.4,0,1)
+music*=np.minimum(tt/1.2,1)*np.clip((TOTAL-tt)/3.2,0,1)**1.3
 # ---------- ducking keyed on dialogue
 w=int(0.05*SR); rms=np.sqrt(np.convolve(dial**2,np.ones(w)/w,'same')); gate=(rms>0.012).astype(np.float32)
 a_=1-np.exp(-1/(0.04*SR)); r_=1-np.exp(-1/(0.45*SR)); e=np.zeros(N,np.float32); s_=0.0
